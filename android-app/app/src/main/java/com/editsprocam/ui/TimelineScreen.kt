@@ -71,6 +71,11 @@ fun TimelineScreen(vm: MainViewModel, onBack: () -> Unit) {
         seek(playhead)
     }
     LaunchedEffect(playing) { exo.playWhenReady = playing }
+    // Free the hardware decoders while exporting, otherwise the export can exhaust codec instances.
+    LaunchedEffect(export) {
+        if (export is ExportUi.Running) { playing = false; exo.stop() }
+        else if (exo.playbackState == androidx.media3.common.Player.STATE_IDLE && exo.mediaItemCount > 0) exo.prepare()
+    }
     // Poll the player: update playhead and apply the current clip's speed / volume.
     LaunchedEffect(tl) {
         while (true) {

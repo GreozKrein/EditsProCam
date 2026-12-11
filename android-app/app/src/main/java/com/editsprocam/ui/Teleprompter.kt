@@ -100,8 +100,6 @@ fun ScriptEditor(vm: MainViewModel, onClose: () -> Unit) {
     var title by remember { mutableStateOf("") }
     var curId by remember { mutableLongStateOf(0L) }
     var drawer by remember { mutableStateOf(false) }
-    var pinDialog by remember { mutableStateOf(false) }
-    var pin by remember { mutableStateOf(vm.portalPin) }
 
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = C.bg) {
@@ -133,18 +131,7 @@ fun ScriptEditor(vm: MainViewModel, onClose: () -> Unit) {
                         cursorBrush = SolidColor(C.accent),
                     )
                 }
-                Button({ if (vm.portalPin.isBlank()) pinDialog = true else vm.syncScripts(vm.portalPin) }, Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = C.accent)) {
-                    Icon(Icons.Default.Sync, null); Spacer(Modifier.width(8.dp)); Text("Sync from Web Portal")
-                }
-                TextButton({ pinDialog = true }, Modifier.align(Alignment.CenterHorizontally)) { Text("Change portal PIN", fontSize = 12.sp) }
             }
         }
     }
-    if (pinDialog) AlertDialog(
-        onDismissRequest = { pinDialog = false },
-        title = { Text("Portal PIN") },
-        text = { OutlinedTextField(pin, { pin = it }, singleLine = true) },
-        confirmButton = { TextButton({ pinDialog = false; vm.syncScripts(pin) }) { Text("Sync") } },
-    )
 }
