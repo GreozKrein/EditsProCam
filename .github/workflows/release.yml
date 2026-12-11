@@ -1,0 +1,75 @@
+name: Release APK
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build, e.g. v1.0.0 (a GitHub Release is created for it)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Parse version from tag
+        id: ver
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          V="${TAG#v}"
+          IFS=. read -r MAJ MIN PAT <<< "${V%%-*}"
+          # MUST match versionCodeFromTag() in web-portal/lib/github.ts
+          CODE=$((MAJ * 10000 + MIN * 100 + PAT))
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "name=$V" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+          build-root-directory: android-app
+
+      - name: Decode keystore
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "No keystore secret: falling back to debug signing key"
+          fi
+
+      - name: Build release APK
+        working-directory: android-app
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          PORTAL_BASE_URL: ${{ vars.PORTAL_BASE_URL }}
+        run: |
+          gradle assembleRelease --no-daemon \
+            -PVERSION_NAME=${{ steps.ver.outputs.name }} \
+            -PVERSION_CODE=${{ steps.ver.outputs.code }}
+
+      - name: Rename APK
+        run: |
+          mkdir -p dist
+          cp android-app/app/build/outputs/apk/release/*.apk "dist/EditsProCam-${{ steps.ver.outputs.name }}.apk"
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          files: dist/EditsProCam-${{ steps.ver.outputs.name }}.apk
+          generate_release_notes: true
